@@ -67,6 +67,26 @@ const NotasPage: React.FC<NotasPageProps> = ({
   const [isApontamentoModalOpen, setIsApontamentoModalOpen] = useState(false);
   const [copiadoFeedback, setCopiadoFeedback] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [modoApenasNotas, setModoApenasNotas] = useState(false);
+
+  // Permitir sair do modo "Apenas Notas" pressionando ESC
+  useEffect(() => {
+    if (!modoApenasNotas) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModoApenasNotas(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [modoApenasNotas]);
+
+  // Sair automaticamente se algum filtro obrigatório ficar vazio
+  useEffect(() => {
+    if (modoApenasNotas && (!turmaId || !materiaId || !bimestreId)) {
+      setModoApenasNotas(false);
+    }
+  }, [modoApenasNotas, turmaId, materiaId, bimestreId]);
 
   const turmaObj = useMemo(() => turmas.find(t => t.id === turmaId) || null, [turmas, turmaId]);
   const escolaObj = useMemo(() => turmaObj ? escolas.find(e => e.id === turmaObj.escolaId) || null : null, [turmaObj, escolas]);
@@ -790,152 +810,268 @@ const NotasPage: React.FC<NotasPageProps> = ({
           Nenhum aluno cadastrado nesta turma de aplicação.
         </div>
       ) : (
-        <div className="responsive-card-box">
+        <div className={`responsive-card-box${modoApenasNotas ? ' notas-focus-mode' : ''}`}>
           
-          <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '10px 14px', marginBottom: '14px', fontSize: '11.5px', color: '#1e40af', lineHeight: 1.5 }}>
-            <i className="ti ti-info-circle"></i>
-            <b>Dica de Lançamento:</b> Digite a nota na célula correspondente e pressione <b>Enter</b> para descer automaticamente para o próximo aluno, ou clique fora (Tab) para salvar. As notas de Trabalho (máx. 6) e PLURAAL (máx. 1) iniciam ocultas.
-          </div>
+          {modoApenasNotas ? (
+            <div className="notas-focus-bar">
+              <div className="notas-focus-info">
+                <span>🏫 {turmaObj?.nome || 'Turma'}</span>
+                <span style={{ opacity: 0.45 }}>•</span>
+                <span>📖 {materiaObj?.nome || 'Matéria'}</span>
+                {bimestreObj && (
+                  <>
+                    <span style={{ opacity: 0.45 }}>•</span>
+                    <span>📅 {bimestreObj.nome}</span>
+                  </>
+                )}
+              </div>
+              <div className="notas-focus-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={alternarVisibilidadeTemporaria}
+                  style={{
+                    height: '28px',
+                    padding: '0 10px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    borderRadius: '7px',
+                    borderColor: notasOcultas ? 'var(--primary)' : '#cbd5e1',
+                    color: notasOcultas ? 'var(--primary)' : 'var(--text-main)',
+                    background: notasOcultas ? '#eff6ff' : '#fff',
+                  }}
+                  title={notasOcultas ? 'Revelar notas ocultas' : 'Ocultar notas'}
+                >
+                  <i className={notasOcultas ? 'ti ti-eye' : 'ti ti-eye-off'}></i>
+                  <span>{notasOcultas ? 'Revelar' : 'Ocultar'}</span>
+                </button>
+                {qualitativas.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setQualitativasColapsadas(prev => {
+                        const novo = !prev;
+                        localStorage.setItem('es_qualitativas_colapsadas', String(novo));
+                        return novo;
+                      });
+                    }}
+                    style={{
+                      height: '28px',
+                      padding: '0 10px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      borderRadius: '7px',
+                      borderColor: qualitativasColapsadas ? '#166534' : '#cbd5e1',
+                      color: qualitativasColapsadas ? '#166534' : 'var(--text-main)',
+                      background: qualitativasColapsadas ? '#f0fdf4' : '#fff',
+                    }}
+                    title={qualitativasColapsadas ? 'Expandir colunas qualitativas' : 'Colapsar colunas qualitativas'}
+                  >
+                    <i className={qualitativasColapsadas ? 'ti ti-layout-columns' : 'ti ti-columns'}></i>
+                    <span>Qualit.</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn pri"
+                  id="btn-mostrar-cabecalho"
+                  onClick={() => setModoApenasNotas(false)}
+                  style={{
+                    height: '28px',
+                    padding: '0 12px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    borderRadius: '7px',
+                  }}
+                  title="Voltar à visualização completa com cabeçalho e filtros (ESC)"
+                >
+                  <i className="ti ti-minimize"></i>
+                  <span>Mostrar Cabeçalho</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '10px 14px', marginBottom: '14px', fontSize: '11.5px', color: '#1e40af', lineHeight: 1.5 }}>
+                <i className="ti ti-info-circle"></i>
+                <b>Dica de Lançamento:</b> Digite a nota na célula correspondente e pressione <b>Enter</b> para descer automaticamente para o próximo aluno, ou clique fora (Tab) para salvar. As notas de Trabalho (máx. 6) e PLURAAL (máx. 1) iniciam ocultas.
+              </div>
 
-          {/* Controles de Visibilidade das Notas */}
-          <div className="notas-toolbar-btns">
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={() => {
-                setTurmaId('');
-                setMateriaId('');
-                setBimestreId('');
-              }}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 600,
-                borderColor: '#cbd5e1',
-                color: 'var(--text-main)',
-                background: '#fff',
-                padding: '6px 12px',
-                borderRadius: '8px'
-              }}
-            >
-              <i className="ti ti-arrow-left"></i>
-              Voltar para Atividades
-            </button>
+              {/* Controles de Visibilidade das Notas */}
+              <div className="notas-toolbar-btns">
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={() => {
+                    setTurmaId('');
+                    setMateriaId('');
+                    setBimestreId('');
+                  }}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 600,
+                    borderColor: '#cbd5e1',
+                    color: 'var(--text-main)',
+                    background: '#fff',
+                    padding: '6px 12px',
+                    borderRadius: '8px'
+                  }}
+                >
+                  <i className="ti ti-arrow-left"></i>
+                  Voltar para Atividades
+                </button>
 
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={() => setIsPdfModalOpen(true)}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 700,
-                borderColor: '#dc2626',
-                color: '#fff',
-                background: '#dc2626',
-                padding: '6px 14px',
-                borderRadius: '8px',
-                cursor: 'pointer'
-              }}
-              title="Exportar uma ou mais notas em arquivo PDF formatado para impressão"
-            >
-              <i className="ti ti-file-text"></i>
-              Exportar PDF
-            </button>
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={alternarVisibilidadeTemporaria}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 600,
-                borderColor: notasOcultas ? 'var(--primary)' : '#cbd5e1',
-                color: notasOcultas ? 'var(--primary)' : 'var(--text-main)',
-                background: notasOcultas ? '#eff6ff' : '#fff',
-                padding: '6px 12px',
-                borderRadius: '8px'
-              }}
-            >
-              <i className={notasOcultas ? "ti ti-eye" : "ti ti-eye-off"}></i>
-              {notasOcultas ? '👁️ Revelar Notas' : '🙈 Ocultar Notas'}
-            </button>
+                <button 
+                  type="button" 
+                  className="btn" 
+                  id="btn-apenas-notas"
+                  onClick={() => setModoApenasNotas(true)}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 700,
+                    borderColor: '#0284c7',
+                    color: '#0369a1',
+                    background: '#e0f2fe',
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    cursor: 'pointer'
+                  }}
+                  title="Ocultar cabeçalho, filtros e menus para visualizar apenas as notas dos alunos"
+                >
+                  <i className="ti ti-maximize"></i>
+                  Apenas Notas
+                </button>
 
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={alternarVisibilidadePermanente}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 600,
-                borderColor: visibilidadePermanente ? '#22c55e' : '#cbd5e1',
-                color: visibilidadePermanente ? '#15803d' : '#64748b',
-                background: visibilidadePermanente ? '#f0fdf4' : '#f8fafc',
-                padding: '6px 12px',
-                borderRadius: '8px'
-              }}
-            >
-              <i className={visibilidadePermanente ? "ti ti-lock-open" : "ti ti-lock"}></i>
-              {visibilidadePermanente ? '🔓 Visibilidade Perm.' : '🔒 Tornar Permanente'}
-            </button>
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={() => setIsPdfModalOpen(true)}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 700,
+                    borderColor: '#dc2626',
+                    color: '#fff',
+                    background: '#dc2626',
+                    padding: '6px 14px',
+                    borderRadius: '8px',
+                    cursor: 'pointer'
+                  }}
+                  title="Exportar uma ou mais notas em arquivo PDF formatado para impressão"
+                >
+                  <i className="ti ti-file-text"></i>
+                  Exportar PDF
+                </button>
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={alternarVisibilidadeTemporaria}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 600,
+                    borderColor: notasOcultas ? 'var(--primary)' : '#cbd5e1',
+                    color: notasOcultas ? 'var(--primary)' : 'var(--text-main)',
+                    background: notasOcultas ? '#eff6ff' : '#fff',
+                    padding: '6px 12px',
+                    borderRadius: '8px'
+                  }}
+                >
+                  <i className={notasOcultas ? "ti ti-eye" : "ti ti-eye-off"}></i>
+                  {notasOcultas ? '👁️ Revelar Notas' : '🙈 Ocultar Notas'}
+                </button>
 
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={() => {
-                setQualitativasColapsadas(prev => {
-                  const novo = !prev;
-                  localStorage.setItem('es_qualitativas_colapsadas', String(novo));
-                  return novo;
-                });
-              }}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 600,
-                borderColor: qualitativasColapsadas ? '#166534' : '#cbd5e1',
-                color: qualitativasColapsadas ? '#166534' : 'var(--text-main)',
-                background: qualitativasColapsadas ? '#f0fdf4' : '#fff',
-                padding: '6px 12px',
-                borderRadius: '8px'
-              }}
-            >
-              <i className={qualitativasColapsadas ? "ti ti-layout-columns" : "ti ti-columns"}></i>
-              {qualitativasColapsadas ? '📂 Mostrar Qualitativas' : '📁 Colapsar Qualitativas'}
-            </button>
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={alternarVisibilidadePermanente}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 600,
+                    borderColor: visibilidadePermanente ? '#22c55e' : '#cbd5e1',
+                    color: visibilidadePermanente ? '#15803d' : '#64748b',
+                    background: visibilidadePermanente ? '#f0fdf4' : '#f8fafc',
+                    padding: '6px 12px',
+                    borderRadius: '8px'
+                  }}
+                >
+                  <i className={visibilidadePermanente ? "ti ti-lock-open" : "ti ti-lock"}></i>
+                  {visibilidadePermanente ? '🔓 Visibilidade Perm.' : '🔒 Tornar Permanente'}
+                </button>
 
-            <button 
-              type="button" 
-              className="btn" 
-              onClick={alternarModoQualitativa}
-              style={{ 
-                display: 'inline-flex', 
-                alignItems: 'center', 
-                gap: '6px', 
-                fontSize: '12.5px', 
-                fontWeight: 600,
-                borderColor: modoQualitativa === 'select' ? '#1e40af' : '#cbd5e1',
-                color: modoQualitativa === 'select' ? '#1e40af' : 'var(--text-main)',
-                background: modoQualitativa === 'select' ? '#eff6ff' : '#fff',
-                padding: '6px 12px',
-                borderRadius: '8px'
-              }}
-            >
-              <i className={modoQualitativa === 'select' ? "ti ti-list" : "ti ti-keyboard"}></i>
-              {modoQualitativa === 'select' ? '📝 Modo: Seleção' : '✍️ Modo: Digitar'}
-            </button>
-          </div>
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={() => {
+                    setQualitativasColapsadas(prev => {
+                      const novo = !prev;
+                      localStorage.setItem('es_qualitativas_colapsadas', String(novo));
+                      return novo;
+                    });
+                  }}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 600,
+                    borderColor: qualitativasColapsadas ? '#166534' : '#cbd5e1',
+                    color: qualitativasColapsadas ? '#166534' : 'var(--text-main)',
+                    background: qualitativasColapsadas ? '#f0fdf4' : '#fff',
+                    padding: '6px 12px',
+                    borderRadius: '8px'
+                  }}
+                >
+                  <i className={qualitativasColapsadas ? "ti ti-layout-columns" : "ti ti-columns"}></i>
+                  {qualitativasColapsadas ? '📂 Mostrar Qualitativas' : '📁 Colapsar Qualitativas'}
+                </button>
+
+                <button 
+                  type="button" 
+                  className="btn" 
+                  onClick={alternarModoQualitativa}
+                  style={{ 
+                    display: 'inline-flex', 
+                    alignItems: 'center', 
+                    gap: '6px', 
+                    fontSize: '12.5px', 
+                    fontWeight: 600,
+                    borderColor: modoQualitativa === 'select' ? '#1e40af' : '#cbd5e1',
+                    color: modoQualitativa === 'select' ? '#1e40af' : 'var(--text-main)',
+                    background: modoQualitativa === 'select' ? '#eff6ff' : '#fff',
+                    padding: '6px 12px',
+                    borderRadius: '8px'
+                  }}
+                >
+                  <i className={modoQualitativa === 'select' ? "ti ti-list" : "ti ti-keyboard"}></i>
+                  {modoQualitativa === 'select' ? '📝 Modo: Seleção' : '✍️ Modo: Digitar'}
+                </button>
+              </div>
+            </>
+          )}
 
           {/* Container de Rolagem da Tabela com Cabeçalho e Coluna de Aluno Fixos */}
           <div className="notas-table-scroll-wrapper table-scroll-touch">

@@ -2121,4 +2121,76 @@ tr:nth-child(even) td.sticky-col-aluno {
   }
 }
 
+/* ── Modo Foco: Apenas Notas (Tela Cheia sem Cabeçalho) ── */
+.responsive-card-box.notas-focus-mode {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2500 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 8px !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+}
+
+.notas-focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.notas-focus-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.notas-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.responsive-card-box.notas-focus-mode .notas-table-scroll-wrapper {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: 100% !important;
+  border-radius: 8px !important;
+}
+
+@media (max-width: 768px) {
+  .responsive-card-box.notas-focus-mode {
+    padding: 4px !important;
+    gap: 4px !important;
+  }
+  .notas-focus-bar {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .notas-focus-info {
+    font-size: 11px;
+  }
+}
+
 
