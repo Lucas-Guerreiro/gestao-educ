@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, doc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import { 
@@ -46,6 +46,14 @@ const App: React.FC = () => {
   // Authentication states
   const [autenticado, setAutenticado] = useState(false);
   const [perfil, setPerfil] = useState<'admin' | 'professor'>('admin');
+  const [professorLogadoId, setProfessorLogadoId] = useState<string | null>(() => {
+    return localStorage.getItem('es_professor_id');
+  });
+  const [professorLogadoFallback, setProfessorLogadoFallback] = useState<{ nome: string; email?: string } | null>(() => {
+    const nome = localStorage.getItem('es_professor_nome');
+    const email = localStorage.getItem('es_professor_email') || undefined;
+    return nome ? { nome, email } : null;
+  });
   const [adminConfig, setAdminConfig] = useState<AdminConfig>({ senha: 'admin123' });
 
   // Navigation state
@@ -137,6 +145,140 @@ const App: React.FC = () => {
   const notasAtivas = notas.filter(n => atividadesAtivas.some(a => a.id === n.atividadeId));
   const apontamentosAtivos = apontamentos.filter(ap => bimestresAtivos.some(b => b.id === ap.bimestreId));
 
+  // Identificação do professor logado e isolamento de dados por docente
+  const professorLogado = useMemo<Professor | null>(() => {
+    if (perfil !== 'professor' || !professorLogadoId) return null;
+    return professores.find(p => p.id === professorLogadoId) || null;
+  }, [perfil, professorLogadoId, professores]);
+
+  useEffect(() => {
+    if (perfil === 'professor' && professorLogado) {
+      localStorage.setItem('es_professor_nome', professorLogado.nome || '');
+      if (professorLogado.email) {
+        localStorage.setItem('es_professor_email', professorLogado.email);
+      }
+      setProfessorLogadoFallback({
+        nome: professorLogado.nome || '',
+        email: professorLogado.email,
+      });
+    }
+  }, [perfil, professorLogado]);
+
+  const usuarioLogadoNome = perfil === 'professor'
+    ? (professorLogado?.nome || professorLogadoFallback?.nome || 'Professor')
+    : 'Administrador';
+
+  const usuarioLogadoEmail = perfil === 'professor'
+    ? (professorLogado?.email || professorLogadoFallback?.email || '')
+    : 'admin';
+
+  const professorAtuaEm = (prof: Professor, turmaId: string, materiaId?: string): boolean => {
+    const vinculos = prof.vinculos || [];
+    if (vinculos.length > 0) {
+      const vinculoTurma = vinculos.find(v => String(v.turmaId) === String(turmaId));
+      if (!vinculoTurma || vinculoTurma.materias.length === 0) return false;
+      if (!materiaId) return true;
+      return vinculoTurma.materias.some(id => String(id) === String(materiaId));
+    }
+    if (prof.materias && prof.materias.length > 0) {
+      if (!materiaId) return true;
+      return prof.materias.some(id => String(id) === String(materiaId));
+    }
+    return false;
+  };
+
+  const professoresVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return professores;
+    return professorLogado ? [professorLogado] : [];
+  }, [perfil, professores, professorLogado]);
+
+  const turmasVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return turmas;
+    if (!professorLogado) return [];
+    const vinculos = professorLogado.vinculos || [];
+    if (vinculos.length > 0) {
+      const turmaIds = new Set(
+        vinculos.filter(v => v.materias && v.materias.length > 0).map(v => String(v.turmaId))
+      );
+      return turmas.filter(t => turmaIds.has(String(t.id)));
+    }
+    if (professorLogado.materias && professorLogado.materias.length > 0) {
+      const escolasDoProf = new Set(
+        materias
+          .filter(m => professorLogado.materias.some(id => String(id) === String(m.id)))
+          .map(m => m.escolaId)
+      );
+      return turmas.filter(t => escolasDoProf.has(t.escolaId));
+    }
+    return [];
+  }, [perfil, turmas, materias, professorLogado]);
+
+  const materiasVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return materias;
+    if (!professorLogado) return [];
+    const vinculos = professorLogado.vinculos || [];
+    const ids = new Set<string>();
+    if (vinculos.length > 0) {
+      vinculos.forEach(v => v.materias.forEach(id => ids.add(String(id))));
+    } else if (professorLogado.materias && professorLogado.materias.length > 0) {
+      professorLogado.materias.forEach(id => ids.add(String(id)));
+    }
+    return materias.filter(m => ids.has(String(m.id)));
+  }, [perfil, materias, professorLogado]);
+
+  const aulasVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return aulasAtivas;
+    if (!professorLogado) return [];
+    return aulasAtivas.filter(a => {
+      if (a.professorId) {
+        return a.professorId === professorLogado.id;
+      }
+      if (a.turmaId === 'SOP' || a.turmaId === 'Capela') {
+        return false;
+      }
+      return professorAtuaEm(professorLogado, a.turmaId, a.materiaId);
+    });
+  }, [perfil, aulasAtivas, professorLogado]);
+
+  const capitulosVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return capitulos;
+    if (!professorLogado) return [];
+    return capitulos.filter(c => professorAtuaEm(professorLogado, c.turmaId, c.materiaId));
+  }, [perfil, capitulos, professorLogado]);
+
+  const atividadesVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return atividadesAtivas;
+    if (!professorLogado) return [];
+    return atividadesAtivas.filter(a => professorAtuaEm(professorLogado, a.turmaId, a.materiaId));
+  }, [perfil, atividadesAtivas, professorLogado]);
+
+  const notasVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return notasAtivas;
+    if (!professorLogado) return [];
+    const ativIds = new Set(atividadesVisiveis.map(a => a.id));
+    return notasAtivas.filter(n => ativIds.has(n.atividadeId));
+  }, [perfil, notasAtivas, atividadesVisiveis, professorLogado]);
+
+  const apontamentosVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return apontamentosAtivos;
+    if (!professorLogado) return [];
+    return apontamentosAtivos.filter(ap => professorAtuaEm(professorLogado, ap.turmaId, ap.materiaId));
+  }, [perfil, apontamentosAtivos, professorLogado]);
+
+  const sequenciasVisiveis = useMemo(() => {
+    if (perfil !== 'professor') return sequencias;
+    if (!professorLogado) return [];
+    return sequencias.filter(
+      sd => sd.professorId === professorLogado.id || professorAtuaEm(professorLogado, sd.turmaId, sd.materiaId)
+    );
+  }, [perfil, sequencias, professorLogado]);
+
+  const gradeHorariaVisivel = useMemo(() => {
+    if (perfil !== 'professor') return gradeHoraria;
+    if (!professorLogado) return [];
+    return gradeHoraria.filter(g => professorAtuaEm(professorLogado, g.turmaId, g.materiaId));
+  }, [perfil, gradeHoraria, professorLogado]);
+
   // Simulated AI Exercises list to back IaModal and SdModal
   const simulatedExerciciosIA: ExerciciosIA[] = [
     { id: 'ex-1', nome: 'Questão de Interpretação textual', desc: 'Identificar a tese principal do autor e classificar os argumentos apresentados no texto base.' },
@@ -168,17 +310,29 @@ const App: React.FC = () => {
   useEffect(() => {
     const isAuth = localStorage.getItem('es_autenticado');
     const userPerfil = localStorage.getItem('es_perfil') as 'admin' | 'professor';
+    const savedProfId = localStorage.getItem('es_professor_id');
     if (isAuth === 'true') {
-      setAutenticado(true);
       const activePerfil = userPerfil || 'admin';
+      if (activePerfil === 'professor' && !savedProfId) {
+        localStorage.removeItem('es_autenticado');
+        localStorage.removeItem('es_perfil');
+        localStorage.removeItem('es_professor_id');
+        localStorage.removeItem('es_professor_nome');
+        localStorage.removeItem('es_professor_email');
+        localStorage.removeItem('es_bimestre_confirmado');
+        return;
+      }
+      setAutenticado(true);
       setPerfil(activePerfil);
       if (activePerfil === 'professor') {
+        setProfessorLogadoId(savedProfId);
         setCurrentSec('visao-aulas'); // Ao abrir/recarregar o sistema com professor, abre na Grade Semanal
         const confirmado = localStorage.getItem('es_bimestre_confirmado');
         if (confirmado !== 'true') {
           setIsBimestreChoiceModalOpen(true);
         }
       } else {
+        setProfessorLogadoId(null);
         setCurrentSec('visao-aulas');
       }
     }
@@ -320,9 +474,19 @@ const App: React.FC = () => {
 
   const realizarLogout = () => {
     setAutenticado(false);
+    setPerfil('admin');
+    setProfessorLogadoId(null);
+    setProfessorLogadoFallback(null);
+    setAulaDetalhe(null);
+    setIsAulaDetalheOpen(false);
+    setIsProgramarModalOpen(false);
+    setAulaParaEditar(null);
+    setIsBimestreChoiceModalOpen(false);
     localStorage.removeItem('es_autenticado');
     localStorage.removeItem('es_perfil');
     localStorage.removeItem('es_professor_id');
+    localStorage.removeItem('es_professor_nome');
+    localStorage.removeItem('es_professor_email');
     localStorage.removeItem('es_bimestre_confirmado');
   };
 
@@ -350,12 +514,12 @@ const App: React.FC = () => {
       case 'ativ':
         return (
           <AtividadesPage 
-            atividades={atividadesAtivas} 
-            turmas={turmas} 
-            materias={materias} 
+            atividades={atividadesVisiveis} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
             bimestres={bimestresAtivos} 
             escolas={escolas}
-            professores={professores}
+            professores={professoresVisiveis}
             setSyncStatus={setSyncStatus}
             selectedBimestreId={selectedBimestreId}
             onNavegarSeccao={(sec) => setCurrentSec(sec)}
@@ -365,33 +529,35 @@ const App: React.FC = () => {
       case 'capitulos':
         return (
           <CapitulosPage 
-            capitulos={capitulos} 
-            turmas={turmas} 
-            materias={materias} 
+            capitulos={capitulosVisiveis} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
             escolas={escolas}
-            professores={professores}
+            professores={professoresVisiveis}
             setSyncStatus={setSyncStatus}
           />
         );
       case 'aulas':
         return (
           <AulasPage 
-            aulas={aulasAtivas} 
-            turmas={turmas} 
-            materias={materias} 
-            capitulos={capitulos} 
+            aulas={aulasVisiveis} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
+            capitulos={capitulosVisiveis} 
             escolas={escolas}
-            professores={professores}
+            professores={professoresVisiveis}
+            professorLogadoId={perfil === 'professor' ? professorLogadoId : null}
             setSyncStatus={setSyncStatus}
           />
         );
       case 'visao-aulas':
         return (
           <GradePage 
-            aulas={aulasAtivas} 
-            turmas={turmas} 
-            materias={materias} 
-            gradeHoraria={gradeHoraria}
+            aulas={aulasVisiveis} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
+            gradeHoraria={gradeHorariaVisivel}
+            professorLogadoId={perfil === 'professor' ? professorLogadoId : null}
             abrirAulaDetalheModal={(a) => { setAulaDetalhe(a); setIsAulaDetalheOpen(true); }}
             onAdicionarAula={() => setIsProgramarModalOpen(true)}
           />
@@ -407,11 +573,11 @@ const App: React.FC = () => {
       case 'sd':
         return (
           <SdPage 
-            sequencias={sequencias} 
-            professores={professores} 
-            turmas={turmas} 
-            materias={materias} 
-            aulas={aulasAtivas}
+            sequencias={sequenciasVisiveis} 
+            professores={professoresVisiveis} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
+            aulas={aulasVisiveis}
             abrirSdModal={(id) => { setSdModalId(id); setIsSdModalOpen(true); }}
             setSyncStatus={setSyncStatus}
           />
@@ -420,14 +586,14 @@ const App: React.FC = () => {
         return (
           <NotasPage 
             alunos={alunos} 
-            turmas={turmas} 
-            materias={materias} 
+            turmas={turmasVisiveis} 
+            materias={materiasVisiveis} 
             bimestres={bimestresAtivos} 
-            atividades={atividadesAtivas} 
-            notas={notasAtivas}
+            atividades={atividadesVisiveis} 
+            notas={notasVisiveis}
             escolas={escolas}
-            apontamentos={apontamentosAtivos}
-            professores={professores}
+            apontamentos={apontamentosVisiveis}
+            professores={professoresVisiveis}
             setSyncStatus={setSyncStatus}
             selectedBimestreId={selectedBimestreId}
             onBimestreChange={handleBimestreChange}
@@ -589,18 +755,25 @@ const App: React.FC = () => {
     return (
       <LoginScreen 
         adminConfig={adminConfig} 
-        setAutenticado={(auth, pref) => {
-          setAutenticado(auth);
+        setAutenticado={(auth, pref, profInfo) => {
           const userPref = pref || 'admin';
           setPerfil(userPref);
           localStorage.setItem('es_perfil', userPref);
           localStorage.setItem('es_autenticado', 'true');
           if (userPref === 'professor') {
+            const profId = profInfo?.id || localStorage.getItem('es_professor_id');
+            setProfessorLogadoId(profId);
+            if (profInfo?.nome) {
+              setProfessorLogadoFallback({ nome: profInfo.nome, email: profInfo.email });
+            }
             setCurrentSec('visao-aulas'); // Ao abrir o sistema deve abrir na tela Grade semanal
             setIsBimestreChoiceModalOpen(true); // Abre o modal de escolha de bimestre
           } else {
+            setProfessorLogadoId(null);
+            setProfessorLogadoFallback(null);
             setCurrentSec('visao-aulas');
           }
+          setAutenticado(auth);
         }} 
       />
     );
@@ -623,6 +796,8 @@ const App: React.FC = () => {
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
         perfil={perfil}
+        usuarioNome={usuarioLogadoNome}
+        usuarioEmail={usuarioLogadoEmail}
       />
 
       {/* Overlay Backdrop para fechar a Sidebar ao clicar fora */}
@@ -657,6 +832,8 @@ const App: React.FC = () => {
           collapsed={sidebarCollapsed}
           setCollapsed={setSidebarCollapsed}
           perfil={perfil}
+          usuarioNome={usuarioLogadoNome}
+          usuarioEmail={usuarioLogadoEmail}
         />
 
         <div className="main-content-container" style={{ flex: 1, minWidth: 0, width: '100%', maxWidth: '100%', padding: '12px', boxSizing: 'border-box' }}>
@@ -685,13 +862,13 @@ const App: React.FC = () => {
       {isAulaDetalheOpen && aulaDetalhe && (
         <AulaDetalheModal 
           aula={aulaDetalhe}
-          turmas={turmas}
-          materias={materias}
-          capitulos={capitulos}
-          sequencias={sequencias}
+          turmas={turmasVisiveis}
+          materias={materiasVisiveis}
+          capitulos={capitulosVisiveis}
+          sequencias={sequenciasVisiveis}
           exerciciosIA={simulatedExerciciosIA}
           alunos={alunos}
-          apontamentos={apontamentosAtivos}
+          apontamentos={apontamentosVisiveis}
           bimestres={bimestresAtivos}
           selectedBimestreId={selectedBimestreId}
           setSyncStatus={setSyncStatus}
@@ -761,12 +938,13 @@ const App: React.FC = () => {
 
       {(isProgramarModalOpen || aulaParaEditar) && (
         <ProgramarAulaModal 
-          turmas={turmas}
-          materias={materias}
-          capitulos={capitulos}
+          turmas={turmasVisiveis}
+          materias={materiasVisiveis}
+          capitulos={capitulosVisiveis}
           escolas={escolas}
-          professores={professores}
-          aulas={aulas}
+          professores={professoresVisiveis}
+          aulas={aulasVisiveis}
+          professorLogadoId={perfil === 'professor' ? professorLogadoId : null}
           setSyncStatus={setSyncStatus}
           fecharModal={() => { setIsProgramarModalOpen(false); setAulaParaEditar(null); }}
           aulaEdicao={aulaParaEditar}
@@ -780,8 +958,8 @@ const App: React.FC = () => {
               <div style={{ width: '48px', height: '48px', background: 'rgba(255,255,255,0.2)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px' }}>
                 <i className="ti ti-calendar-event" style={{ fontSize: '24px' }}></i>
               </div>
-              <div style={{ fontSize: '18px', fontWeight: 800 }}>Bimestre de Trabalho</div>
-              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.8)', marginTop: '4px' }}>Selecione o bimestre ativo para os seus lançamentos</div>
+              <div style={{ fontSize: '18px', fontWeight: 800 }}>Olá, {usuarioLogadoNome}!</div>
+              <div style={{ fontSize: '12px', color: 'rgba(255,255,255,0.85)', marginTop: '4px' }}>Selecione o bimestre ativo para os seus lançamentos</div>
             </div>
             <div style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="f" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

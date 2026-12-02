@@ -10,6 +10,7 @@ interface ProgramarAulaModalProps {
   escolas: Escola[];
   professores: Professor[];
   aulas: Aula[];
+  professorLogadoId?: string | null;
   setSyncStatus: (status: 'ok' | 'saving' | 'err') => void;
   fecharModal: () => void;
   defaultData?: string; // Permitir abrir já com a data pré-selecionada
@@ -23,6 +24,7 @@ const ProgramarAulaModal: React.FC<ProgramarAulaModalProps> = ({
   escolas,
   professores,
   aulas,
+  professorLogadoId = null,
   setSyncStatus,
   fecharModal,
   defaultData = '',
@@ -190,7 +192,7 @@ const ProgramarAulaModal: React.FC<ProgramarAulaModalProps> = ({
     setLoading(true);
     setSyncStatus('saving');
     try {
-      const payload = {
+      const payload: Record<string, any> = {
         data,
         horario,
         turmaId,
@@ -200,6 +202,11 @@ const ProgramarAulaModal: React.FC<ProgramarAulaModalProps> = ({
         realizada,
         descricao: descricao || ''
       };
+      if (professorLogadoId) {
+        payload.professorId = professorLogadoId;
+      } else if (aulaEdicao?.professorId) {
+        payload.professorId = aulaEdicao.professorId;
+      }
 
       if (aulaEdicao) {
         await updateDoc(doc(db, 'aulas', aulaEdicao.id), payload as any);

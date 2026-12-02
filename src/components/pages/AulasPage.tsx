@@ -10,6 +10,7 @@ interface AulasPageProps {
   capitulos: Capitulo[];
   escolas: Escola[];
   professores: Professor[];
+  professorLogadoId?: string | null;
   setSyncStatus: (status: 'ok' | 'saving' | 'err') => void;
 }
 
@@ -20,6 +21,7 @@ const AulasPage: React.FC<AulasPageProps> = ({
   capitulos,
   escolas,
   professores,
+  professorLogadoId = null,
   setSyncStatus,
 }) => {
   const [data, setData] = useState('');
@@ -122,7 +124,8 @@ const AulasPage: React.FC<AulasPageProps> = ({
 
     setSyncStatus('saving');
     try {
-      const payload = {
+      const aulaEditando = editingId ? aulas.find(a => a.id === editingId) : null;
+      const payload: Record<string, any> = {
         data,
         horario,
         turmaId,
@@ -132,6 +135,11 @@ const AulasPage: React.FC<AulasPageProps> = ({
         realizada,
         descricao: descricao || ''
       };
+      if (professorLogadoId) {
+        payload.professorId = professorLogadoId;
+      } else if (aulaEditando?.professorId) {
+        payload.professorId = aulaEditando.professorId;
+      }
 
       if (editingId) {
         await updateDoc(doc(db, 'aulas', editingId), payload as any);

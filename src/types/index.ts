@@ -135,6 +135,8 @@ export interface Aula {
   capituloId?: string;
   realizada: boolean;
   descricao?: string;
+  /** @fk Chave Estrangeira -> Professor.id (Opcional, para separar agendamentos por professor) */
+  professorId?: string;
 }
 
 /**

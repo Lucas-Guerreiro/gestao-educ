@@ -15,6 +15,8 @@ interface TopbarProps {
   collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
   perfil?: 'admin' | 'professor';
+  usuarioNome?: string;
+  usuarioEmail?: string;
 }
 
 const Topbar: React.FC<TopbarProps> = ({
@@ -31,6 +33,8 @@ const Topbar: React.FC<TopbarProps> = ({
   collapsed,
   setCollapsed,
   perfil = 'admin',
+  usuarioNome = 'Administrador',
+  usuarioEmail = '',
 }) => {
   const sectionMeta: Record<string, { label: string; icon: string }> = {
     'escola': { label: 'Escola Turma', icon: 'ti-building' },
@@ -130,7 +134,39 @@ const Topbar: React.FC<TopbarProps> = ({
         </div>
       </div>
 
-      <div className="tb-btns">
+      <div className="tb-btns" style={{ alignItems: 'center' }}>
+        {/* Identificação do Usuário Logado */}
+        <div
+          id="topbar-usuario-logado"
+          title={usuarioEmail ? `${usuarioNome} (${usuarioEmail})` : usuarioNome}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            background: perfil === 'professor' ? '#eff6ff' : '#f1f5f9',
+            border: perfil === 'professor' ? '1px solid #bfdbfe' : '1px solid var(--border)',
+            color: perfil === 'professor' ? '#1e3a8a' : '#334155',
+            padding: '5px 12px',
+            borderRadius: '10px',
+            height: '34px',
+            boxSizing: 'border-box',
+            maxWidth: '260px',
+          }}
+        >
+          <i
+            className={`ti ${perfil === 'professor' ? 'ti-user-check' : 'ti-shield-check'}`}
+            style={{ fontSize: '16px', color: perfil === 'professor' ? '#2563eb' : '#475569', flexShrink: 0 }}
+          ></i>
+          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15, overflow: 'hidden' }}>
+            <span style={{ fontSize: '9px', fontWeight: 800, textTransform: 'uppercase', color: perfil === 'professor' ? '#3b82f6' : '#64748b', letterSpacing: '0.03em' }}>
+              {perfil === 'professor' ? 'Professor(a)' : 'Administrador'}
+            </span>
+            <span style={{ fontSize: '12px', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {usuarioNome}
+            </span>
+          </div>
+        </div>
+
         {perfil === 'admin' && (
           <button 
             className="tb-btn" 

@@ -9,6 +9,7 @@ interface GradePageProps {
   turmas: Turma[];
   materias: Materia[];
   gradeHoraria: GradeHoraria[];
+  professorLogadoId?: string | null;
   abrirAulaDetalheModal: (aula: Aula) => void;
   onAdicionarAula?: () => void;
 }
@@ -18,6 +19,7 @@ const GradePage: React.FC<GradePageProps> = ({
   turmas,
   materias,
   gradeHoraria,
+  professorLogadoId = null,
   abrirAulaDetalheModal,
   onAdicionarAula,
 }) => {
@@ -27,14 +29,18 @@ const GradePage: React.FC<GradePageProps> = ({
 
   const criarAulaRapida = async (data: string, horario: string, turmaId: string, materiaId: string) => {
     try {
-      await addDoc(collection(db, 'aulas'), {
+      const payload: Record<string, any> = {
         data,
         horario,
         turmaId,
         materiaId,
         tipo: 'teorica',
         realizada: false
-      });
+      };
+      if (professorLogadoId) {
+        payload.professorId = professorLogadoId;
+      }
+      await addDoc(collection(db, 'aulas'), payload);
     } catch (err) {
       console.error("Erro ao programar aula rápida:", err);
       alert("Ocorreu um erro ao programar a aula.");

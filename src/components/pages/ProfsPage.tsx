@@ -25,6 +25,17 @@ const ProfsPage: React.FC<ProfsPageProps> = ({ professores, materias, escolas, t
       return;
     }
 
+    const emailNormalizado = email.trim().toLowerCase();
+    if (emailNormalizado) {
+      const emailDuplicado = professores.find(
+        p => p.id !== editingId && (p.email || '').trim().toLowerCase() === emailNormalizado
+      );
+      if (emailDuplicado) {
+        alert(`Já existe um professor cadastrado com o e-mail "${emailNormalizado}" (${emailDuplicado.nome}). Utilize um e-mail diferente.`);
+        return;
+      }
+    }
+
     setSyncStatus('saving');
     try {
       const derivedMaterias = Array.from(new Set(vinculos.flatMap(v => v.materias)));
@@ -32,7 +43,7 @@ const ProfsPage: React.FC<ProfsPageProps> = ({ professores, materias, escolas, t
         nome: profNome.trim(),
         materias: derivedMaterias,
         vinculos: vinculos,
-        email: email.trim().toLowerCase(),
+        email: emailNormalizado,
         senha: senha.trim()
       };
 

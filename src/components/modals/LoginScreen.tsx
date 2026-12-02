@@ -3,9 +3,19 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { AdminConfig } from '@/types';
 
+interface ProfessorLoginInfo {
+  id: string;
+  nome: string;
+  email?: string;
+}
+
 interface LoginScreenProps {
   adminConfig: AdminConfig;
-  setAutenticado: (autenticado: boolean, perfil: 'admin' | 'professor') => void;
+  setAutenticado: (
+    autenticado: boolean,
+    perfil: 'admin' | 'professor',
+    professorInfo?: ProfessorLoginInfo | null
+  ) => void;
 }
 
 const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }) => {
@@ -17,6 +27,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
 
   const tentarLogin = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (loading) return;
     if (!usuario.trim() || !senha) {
       setErro('Por favor, preencha o e-mail/usuário e a senha.');
       return;
@@ -31,9 +42,13 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
       const adminPass = adminConfig.senha || 'admin123';
 
       if (usuario.trim().toLowerCase() === adminUser.toLowerCase() && senha === adminPass) {
-        setAutenticado(true, 'admin');
+        localStorage.removeItem('es_professor_id');
+        localStorage.removeItem('es_professor_nome');
+        localStorage.removeItem('es_professor_email');
+        localStorage.removeItem('es_bimestre_confirmado');
         localStorage.setItem('es_autenticado', 'true');
         localStorage.setItem('es_perfil', 'admin');
+        setAutenticado(true, 'admin', null);
         setUsuario('');
         setSenha('');
         setLoading(false);
@@ -41,21 +56,46 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
       }
 
       // 2. Validar Professor no Firestore
+      const emailDigitado = usuario.trim().toLowerCase();
       const q = query(
         collection(db, 'professores'),
-        where('email', '==', usuario.trim().toLowerCase())
+        where('email', '==', emailDigitado)
       );
       const snap = await getDocs(q);
 
-      if (!snap.empty) {
-        const profDoc = snap.docs[0];
-        const profDados = profDoc.data();
-        
-        if (profDados.senha === senha) {
-          setAutenticado(true, 'professor');
+      let candidatos = snap.docs;
+
+      // Fallback caso o e-mail tenha sido salvo no Firestore com maiúsculas ou espaços extras
+      if (candidatos.length === 0) {
+        const allProfsSnap = await getDocs(collection(db, 'professores'));
+        candidatos = allProfsSnap.docs.filter(d => {
+          const emailDoc = String(d.data().email || '').trim().toLowerCase();
+          return emailDoc === emailDigitado;
+        });
+      }
+
+      if (candidatos.length > 0) {
+        const profDoc =
+          candidatos.find(d => String(d.data().senha ?? '') === senha) ||
+          candidatos.find(d => String(d.data().senha ?? '').trim() === senha.trim());
+
+        if (profDoc) {
+          const profDados = profDoc.data();
+          const profNome = String(profDados.nome || '').trim();
+          const profEmail = String(profDados.email || emailDigitado).trim().toLowerCase();
+
           localStorage.setItem('es_autenticado', 'true');
           localStorage.setItem('es_perfil', 'professor');
           localStorage.setItem('es_professor_id', profDoc.id);
+          localStorage.setItem('es_professor_nome', profNome);
+          localStorage.setItem('es_professor_email', profEmail);
+          localStorage.removeItem('es_bimestre_confirmado');
+
+          setAutenticado(true, 'professor', {
+            id: profDoc.id,
+            nome: profNome,
+            email: profEmail,
+          });
           setUsuario('');
           setSenha('');
           setLoading(false);
@@ -70,12 +110,6 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
       setErro('Erro de conexão: ' + (err as Error).message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      tentarLogin();
     }
   };
 
@@ -102,7 +136,6 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
                 placeholder="exemplo@escola.com ou admin" 
                 value={usuario}
                 onChange={(e) => { setUsuario(e.target.value); setErro(null); }}
-                onKeyPress={handleKeyPress}
                 style={{ width: '100%', height: '44px', background: '#0f172a', border: '1px solid #334155', borderRadius: '10px', color: '#f1f5f9', fontSize: '14.5px', padding: '0 14px', boxSizing: 'border-box', outline: 'none' }}
                 disabled={loading}
               />
@@ -117,7 +150,6 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ adminConfig, setAutenticado }
                   placeholder="••••••••" 
                   value={senha}
                   onChange={(e) => { setSenha(e.target.value); setErro(null); }}
-                  onKeyPress={handleKeyPress}
                   style={{ width: '100%', height: '44px', background: '#0f172a', border: '1px solid #334155', borderRadius: '10px', color: '#f1f5f9', fontSize: '15px', padding: '0 44px 0 14px', boxSizing: 'border-box', outline: 'none' }}
                   disabled={loading}
                 />

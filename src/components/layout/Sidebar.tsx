@@ -7,6 +7,8 @@ interface SidebarProps {
   collapsed: boolean;
   setCollapsed: (collapsed: boolean) => void;
   perfil?: 'admin' | 'professor';
+  usuarioNome?: string;
+  usuarioEmail?: string;
 }
 
 const Sidebar: React.FC<SidebarProps> = ({
@@ -16,6 +18,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   setCollapsed,
   perfil = 'admin',
+  usuarioNome = 'Administrador',
+  usuarioEmail = '',
 }) => {
   const menuItems = perfil === 'professor' ? [
     { sec: 'visao-aulas', label: 'Grade Semanal', icon: 'ti-layout-grid', cat: 'Professor' },
@@ -92,6 +96,14 @@ const Sidebar: React.FC<SidebarProps> = ({
       </div>
       
       <div className="sb-footer">
+        <div
+          className="sync-pill"
+          title={usuarioEmail ? `${usuarioNome} (${usuarioEmail})` : usuarioNome}
+          style={{ marginBottom: '8px', background: 'rgba(59, 130, 246, 0.12)', border: '1px solid rgba(59, 130, 246, 0.25)', color: '#e2e8f0' }}
+        >
+          <i className={`ti ${perfil === 'professor' ? 'ti-user-check' : 'ti-shield-check'}`} style={{ color: '#60a5fa' }}></i>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 700 }}>{usuarioNome}</span>
+        </div>
         <div className="sync-pill">
           {syncStatus === 'ok' && (
             <>
